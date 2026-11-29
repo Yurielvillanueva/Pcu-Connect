@@ -94,6 +94,7 @@ class AppViewModel(private val database: AppDatabase) : ViewModel() {
             academicProgram = selectedProgram,
         )
         currentUser = user
+        refreshStoredMessages()
         loadTeamsFor(selectedProgram, selectedYear, chosenRole)
         return SignInResult.Verified(user)
     }
@@ -317,8 +318,7 @@ class AppViewModel(private val database: AppDatabase) : ViewModel() {
         messagesByTeam[team.id] = mutableStateListOf<ChatMessage>().also { it.addAll(seededMessages) }
     }
 
-    init {
-        customTeams.addAll(database.loadTeams())
+    private fun refreshStoredMessages() {
         database.loadMessages().forEach { message ->
             val messages = messagesByTeam.getOrPut(message.teamId) { mutableStateListOf() }
             val existingIndex = messages.indexOfFirst { it.id == message.id }
@@ -326,11 +326,20 @@ class AppViewModel(private val database: AppDatabase) : ViewModel() {
         }
     }
 
+    /** Returns a live list so an opened chat always observes newly loaded messages. */
+    fun messagesForTeam(teamId: String) =
+        messagesByTeam.getOrPut(teamId) { mutableStateListOf() }
+
+    init {
+        customTeams.addAll(database.loadTeams())
+        refreshStoredMessages()
+    }
+
     fun sendMessage(teamId: String, sender: String, isStaff: Boolean, body: String) {
         // Default teams are generated from the student's program and year, so
         // they may not have a stored list yet.  Creating it here prevents a
         // student's first message from being silently discarded.
-        val list = messagesByTeam.getOrPut(teamId) { mutableStateListOf() }
+        val list = messagesForTeam(teamId)
         val message = ChatMessage(
             id = "m${System.currentTimeMillis()}", teamId = teamId,
             sender = sender, senderIsStaff = isStaff, body = body, time = "Just now",
