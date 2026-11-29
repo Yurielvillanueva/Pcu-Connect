@@ -192,6 +192,10 @@ class AppViewModel(private val database: AppDatabase) : ViewModel() {
             }
             teams.addAll(customTeams)
         }
+        // A chat can be opened from any generated team.  Make its backing list
+        // available before the screen is composed so students can both see the
+        // welcome posts and send their own message for their selected year.
+        teams.forEach(::ensureMessageList)
     }
 
     private fun defaultTeamsFor(program: AcademicProgram, yearLevel: StudentYearLevel): List<CourseTeam> {
@@ -272,6 +276,32 @@ class AppViewModel(private val database: AppDatabase) : ViewModel() {
         ),
     )
 
+    private fun ensureMessageList(team: CourseTeam) {
+        if (messagesByTeam.containsKey(team.id)) return
+
+        val welcomeMessages = when (team.unreadCount) {
+            3 -> listOf(
+                "Welcome to ${team.title}. Class announcements will be posted here.",
+                "Please check the course materials before our next meeting.",
+                "Use this chat for questions related to ${team.title}.",
+            )
+            1 -> listOf("Course updates for ${team.title} will be posted here.")
+            else -> emptyList()
+        }
+        val seededMessages = welcomeMessages.mapIndexed { index, body ->
+            ChatMessage(
+                id = "seed-${team.id}-${index + 1}",
+                teamId = team.id,
+                sender = team.instructor,
+                senderIsStaff = true,
+                body = body,
+                time = if (index == 0) "9:00 AM" else "9:0${index} AM",
+                pinned = index == 0 && team.unreadCount == 3,
+            )
+        }
+        messagesByTeam[team.id] = mutableStateListOf<ChatMessage>().also { it.addAll(seededMessages) }
+    }
+
     init {
         customTeams.addAll(database.loadTeams())
         database.loadMessages().forEach { message ->
@@ -282,7 +312,10 @@ class AppViewModel(private val database: AppDatabase) : ViewModel() {
     }
 
     fun sendMessage(teamId: String, sender: String, isStaff: Boolean, body: String) {
-        val list = messagesByTeam[teamId] ?: return
+        // Default teams are generated from the student's program and year, so
+        // they may not have a stored list yet.  Creating it here prevents a
+        // student's first message from being silently discarded.
+        val list = messagesByTeam.getOrPut(teamId) { mutableStateListOf() }
         val message = ChatMessage(
             id = "m${System.currentTimeMillis()}", teamId = teamId,
             sender = sender, senderIsStaff = isStaff, body = body, time = "Just now",
