@@ -94,7 +94,7 @@ class AppViewModel(private val database: AppDatabase) : ViewModel() {
             academicProgram = selectedProgram,
         )
         currentUser = user
-        loadTeamsFor(selectedProgram, selectedYear)
+        loadTeamsFor(selectedProgram, selectedYear, chosenRole)
         return SignInResult.Verified(user)
     }
 
@@ -179,16 +179,29 @@ class AppViewModel(private val database: AppDatabase) : ViewModel() {
     val teams = mutableStateListOf<CourseTeam>()
     private val customTeams = mutableStateListOf<CourseTeam>()
 
-    private fun loadTeamsFor(program: AcademicProgram?, yearLevel: StudentYearLevel?) {
+    private fun loadTeamsFor(
+        program: AcademicProgram?,
+        yearLevel: StudentYearLevel?,
+        role: Role,
+    ) {
         teams.clear()
-        if (program != null && yearLevel != null) {
+        if (role == Role.STUDENT && program != null && yearLevel != null) {
             // A student sees only the teams for their selected program and section.
             teams.addAll(defaultTeamsFor(program, yearLevel))
             teams.addAll(customTeams.filter { it.academicProgram == program && it.yearLevel == yearLevel })
+        } else if (role == Role.FACULTY && program != null) {
+            // Faculty belong to one selected program, but can work with that
+            // program's classes from first through fourth year.
+            StudentYearLevel.entries.forEach { facultyYear ->
+                teams.addAll(defaultTeamsFor(program, facultyYear))
+            }
+            teams.addAll(customTeams.filter { it.academicProgram == program })
         } else {
-            // Staff members manage teams across programs, rather than appearing to belong to BSIT 2-A.
+            // Admins and moderators manage teams across programs.
             AcademicProgram.entries.forEach { staffProgram ->
-                teams.addAll(defaultTeamsFor(staffProgram, StudentYearLevel.SECOND))
+                StudentYearLevel.entries.forEach { staffYear ->
+                    teams.addAll(defaultTeamsFor(staffProgram, staffYear))
+                }
             }
             teams.addAll(customTeams)
         }
@@ -243,6 +256,8 @@ class AppViewModel(private val database: AppDatabase) : ViewModel() {
     fun createTeam(program: AcademicProgram, yearLevel: StudentYearLevel, title: String) {
         val creator = currentUser ?: return
         if (creator.role == Role.STUDENT || title.isBlank()) return
+        // Faculty may create and manage teams only for the program selected at sign-in.
+        if (creator.role == Role.FACULTY && creator.academicProgram != program) return
 
         val courseYear = yearLevel.ordinal + 1
         val existingForProgram = customTeams.count {

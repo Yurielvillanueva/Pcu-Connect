@@ -159,7 +159,7 @@ fun SignInScreen(
 
                     if (selectedRole == Role.STUDENT || selectedRole == Role.FACULTY) {
                         Text(
-                            if (selectedRole == Role.FACULTY) "College / course" else "Program / course",
+                            if (selectedRole == Role.FACULTY) "Program / course taught" else "Program / course",
                             style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
                         )

@@ -90,6 +90,18 @@ fun TeamsListScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    } else if (user.role == Role.FACULTY) {
+                        val program = user.academicProgram?.label ?: "your program"
+                        Text(
+                            "Showing $program course teams",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "You can manage 1st- through 4th-year teams for your selected program.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     } else {
                         Text(
                             "Staff team management",
@@ -166,6 +178,7 @@ fun TeamsListScreen(
     if (showCreateTeam) {
         CreateTeamDialog(
             defaultProgram = user.academicProgram ?: AcademicProgram.BSIT,
+            lockProgram = user.role == Role.FACULTY,
             onDismiss = { showCreateTeam = false },
             onCreate = { program, yearLevel, title ->
                 viewModel.createTeam(program, yearLevel, title)
@@ -178,6 +191,7 @@ fun TeamsListScreen(
 @Composable
 private fun CreateTeamDialog(
     defaultProgram: AcademicProgram,
+    lockProgram: Boolean,
     onDismiss: () -> Unit,
     onCreate: (AcademicProgram, StudentYearLevel, String) -> Unit,
 ) {
@@ -191,24 +205,33 @@ private fun CreateTeamDialog(
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text("Program", style = MaterialTheme.typography.labelLarge)
-                AcademicProgram.entries.toList().chunked(2).forEach { programs ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        programs.forEach { program ->
-                            FilterChip(
-                                selected = selectedProgram == program,
-                                onClick = { selectedProgram = program },
-                                label = { Text(program.label, maxLines = 1) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                ),
-                                modifier = Modifier.weight(1f),
-                            )
+                if (lockProgram) {
+                    Text(
+                        selectedProgram.label,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                } else {
+                    AcademicProgram.entries.toList().chunked(2).forEach { programs ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            programs.forEach { program ->
+                                FilterChip(
+                                    selected = selectedProgram == program,
+                                    onClick = { selectedProgram = program },
+                                    label = { Text(program.label, maxLines = 1) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                    ),
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
                     }
                 }
