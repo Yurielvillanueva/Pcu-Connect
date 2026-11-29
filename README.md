@@ -13,10 +13,12 @@ and PCU branding on top of the original student-only demo.
    Gradle wrapper (no `gradlew` is included in this delivery), accept it -
    or open with Android Studio's bundled Gradle.
 3. Select an Android 8.0+ (API 26+) emulator or device, then press **Run**.
-4. On the sign-in screen, enter any `@pcu.edu` email and a password with at
+4. On the sign-in screen, enter any `@pcu.edu.ph` email and a password with at
    least six characters - this still simulates SSO. **Use the role chips
    under the password field to sign in as Student, Faculty, Admin, or
-   Moderator** - that's the fix for the "always lands on Student" issue.
+   Moderator**. Student sign-ins also choose a program and year level; course
+   teams are then filtered to that program and section (for example, BSMA
+   `3-A` for a 3rd-year Management Accounting student).
 
 ## What's in this build
 
@@ -41,12 +43,13 @@ and PCU branding on top of the original student-only demo.
 
 ## Prototype boundaries
 
-All accounts, announcements, chats, schedules, requests, and ID data are
-local sample data held in memory (`AppViewModel`) - nothing persists
-between app restarts, and there is no network access. A production
-deployment still needs a secured backend, institutional SSO, Registrar/HR
-integration, server-generated rotating QR tokens (this build's QR encodes
-a static string, not a rotating token), audit logging, encrypted storage,
-real role-based authorization, and a campus-approved privacy/security
-review. The application does not claim to verify identity or grant
-physical access.
+Teams created by staff, chat messages, service requests, and notifications
+are stored locally in `pcu_connect.db` through the bundled
+`app/libs/sqlite-android-3540100.aar` dependency. The sample account,
+announcements, schedule, deadlines, and digital ID remain local demo data.
+
+A production deployment still needs a secured backend, institutional SSO,
+Registrar/HR integration, server-generated rotating QR tokens (this build's
+QR encodes a static string, not a rotating token), audit logging, encryption,
+real role-based authorization, and a campus-approved privacy/security review.
+The application does not claim to verify identity or grant physical access.

@@ -2,10 +2,12 @@ package edu.pcu.connect.data
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import edu.pcu.connect.model.AnnouncementCategory
+import edu.pcu.connect.model.AcademicProgram
 import edu.pcu.connect.model.AnnouncementComment
 import edu.pcu.connect.model.AnnouncementPoll
 import edu.pcu.connect.model.AppNotification
@@ -19,6 +21,7 @@ import edu.pcu.connect.model.Role
 import edu.pcu.connect.model.ScheduleItem
 import edu.pcu.connect.model.ServiceOffice
 import edu.pcu.connect.model.ServiceRequest
+import edu.pcu.connect.model.StudentYearLevel
 import edu.pcu.connect.model.User
 import edu.pcu.connect.ui.feed.CampusFeedPost
 import edu.pcu.connect.ui.feed.FeedComment
@@ -35,7 +38,13 @@ sealed class SignInResult {
     data class Verified(val user: User) : SignInResult()
 }
 
-class AppViewModel : ViewModel() {
+private data class CourseTemplate(
+    val number: String,
+    val title: String,
+    val instructor: String,
+)
+
+class AppViewModel(private val database: AppDatabase) : ViewModel() {
 
     // ----- Session -----
     var currentUser by mutableStateOf<User?>(null)
@@ -44,28 +53,48 @@ class AppViewModel : ViewModel() {
     var onboardingComplete by mutableStateOf(false)
         private set
 
-    fun signIn(email: String, password: String, chosenRole: Role): SignInResult {
-        val validDomain = email.trim().endsWith("@pcu.edu", ignoreCase = true)
+    fun signIn(
+        email: String,
+        password: String,
+        chosenRole: Role,
+        academicProgram: AcademicProgram = AcademicProgram.BSIT,
+        studentYearLevel: StudentYearLevel = StudentYearLevel.THIRD,
+    ): SignInResult {
+        val normalizedEmail = email.trim()
+        val validDomain = normalizedEmail.substringBefore("@", "").isNotBlank() &&
+            normalizedEmail.endsWith("@pcu.edu.ph", ignoreCase = true)
         val validPassword = password.length >= 6
         if (!validDomain || !validPassword) return SignInResult.NoMatch
 
-        val handle = email.substringBefore("@").replace(".", " ").trim()
+        val handle = normalizedEmail.substringBefore("@").replace(".", " ").trim()
         val displayName = if (handle.isNotBlank()) {
             handle.split(" ").joinToString(" ") { part ->
                 part.replaceFirstChar { it.uppercaseChar() }
             }
         } else "PCU User"
 
+        val selectedYear = studentYearLevel.takeIf { chosenRole == Role.STUDENT }
+        val selectedProgram = academicProgram.takeIf {
+            chosenRole == Role.STUDENT || chosenRole == Role.FACULTY
+        }
         val user = User(
             fullName = displayName,
-            email = email.trim(),
+            email = normalizedEmail,
             universityNumber = "PCU-" + (100000 + Random.nextInt(899999)),
             role = chosenRole,
-            program = if (chosenRole == Role.STUDENT) "BSIT - 3rd Year" else "Office of the Registrar",
-            yearOrPosition = chosenRole.label,
+            program = when (chosenRole) {
+                Role.STUDENT -> "${selectedProgram?.label} - ${selectedYear?.label}"
+                Role.FACULTY -> "College of ${selectedProgram?.label}"
+                Role.ADMIN -> "Office of the Registrar"
+                Role.MODERATOR -> "Office of Student Affairs"
+            },
+            yearOrPosition = selectedYear?.label ?: chosenRole.label,
             validity = "S.Y. 2026-2027",
+            studentYearLevel = selectedYear,
+            academicProgram = selectedProgram,
         )
         currentUser = user
+        loadTeamsFor(selectedProgram, selectedYear)
         return SignInResult.Verified(user)
     }
 
@@ -147,44 +176,133 @@ class AppViewModel : ViewModel() {
     }
 
     // ----- Chat & Teams -----
-    val teams = mutableStateListOf(
-        CourseTeam("t1", "BSIT 2A - IT 203", "Database Systems", "Prof. R. Santos", unreadCount = 3),
-        CourseTeam("t2", "BSIT 2A - IT 210", "Systems Integration", "Prof. L. Cruz"),
-        CourseTeam("t3", "BSIT 2A - GE 5", "Life and Works of Rizal", "Prof. M. Reyes", unreadCount = 1),
+    val teams = mutableStateListOf<CourseTeam>()
+    private val customTeams = mutableStateListOf<CourseTeam>()
+
+    private fun loadTeamsFor(program: AcademicProgram?, yearLevel: StudentYearLevel?) {
+        teams.clear()
+        if (program != null && yearLevel != null) {
+            // A student sees only the teams for their selected program and section.
+            teams.addAll(defaultTeamsFor(program, yearLevel))
+            teams.addAll(customTeams.filter { it.academicProgram == program && it.yearLevel == yearLevel })
+        } else {
+            // Staff members manage teams across programs, rather than appearing to belong to BSIT 2-A.
+            AcademicProgram.entries.forEach { staffProgram ->
+                teams.addAll(defaultTeamsFor(staffProgram, StudentYearLevel.SECOND))
+            }
+            teams.addAll(customTeams)
+        }
+    }
+
+    private fun defaultTeamsFor(program: AcademicProgram, yearLevel: StudentYearLevel): List<CourseTeam> {
+        val courseYear = yearLevel.ordinal + 1
+        val courses = when (program) {
+            AcademicProgram.BSIT -> listOf(
+                CourseTemplate("03", "Database Systems", "Prof. R. Santos"),
+                CourseTemplate("10", "Systems Integration", "Prof. L. Cruz"),
+                CourseTemplate("15", "Web Development", "Prof. M. Reyes"),
+            )
+            AcademicProgram.BSMA -> listOf(
+                CourseTemplate("03", "Cost Accounting", "Prof. A. Reyes"),
+                CourseTemplate("10", "Management Accounting", "Prof. C. Santos"),
+                CourseTemplate("15", "Financial Management", "Prof. M. Cruz"),
+            )
+            AcademicProgram.BSA -> listOf(
+                CourseTemplate("03", "Intermediate Accounting", "Prof. D. Santos"),
+                CourseTemplate("10", "Auditing Principles", "Prof. L. Reyes"),
+                CourseTemplate("15", "Income Taxation", "Prof. J. Cruz"),
+            )
+            AcademicProgram.BSBA -> listOf(
+                CourseTemplate("03", "Marketing Management", "Prof. E. Santos"),
+                CourseTemplate("10", "Operations Management", "Prof. N. Reyes"),
+                CourseTemplate("15", "Human Resource Management", "Prof. V. Cruz"),
+            )
+            AcademicProgram.BSED -> listOf(
+                CourseTemplate("03", "Principles of Teaching", "Prof. G. Santos"),
+                CourseTemplate("10", "Curriculum Development", "Prof. P. Reyes"),
+                CourseTemplate("15", "Assessment of Learning", "Prof. H. Cruz"),
+            )
+        }
+        return courses.mapIndexed { index, course ->
+            CourseTeam(
+                id = "default-${program.name.lowercase()}-${yearLevel.name.lowercase()}-${index + 1}",
+                code = "${program.label} ${yearLevel.teamSection} - ${program.subjectPrefix} $courseYear${course.number}",
+                title = course.title,
+                instructor = course.instructor,
+                academicProgram = program,
+                yearLevel = yearLevel,
+                unreadCount = if (index == 0) 3 else if (index == 2) 1 else 0,
+            )
+        }
+    }
+
+    fun createTeam(program: AcademicProgram, yearLevel: StudentYearLevel, title: String) {
+        val creator = currentUser ?: return
+        if (creator.role == Role.STUDENT || title.isBlank()) return
+
+        val courseYear = yearLevel.ordinal + 1
+        val existingForProgram = customTeams.count {
+            it.academicProgram == program && it.yearLevel == yearLevel
+        }
+        val team = CourseTeam(
+            id = "custom-${System.currentTimeMillis()}",
+            code = "${program.label} ${yearLevel.teamSection} - ${program.subjectPrefix} $courseYear${90 + existingForProgram}",
+            title = title.trim(),
+            instructor = creator.fullName,
+            academicProgram = program,
+            yearLevel = yearLevel,
+        )
+        customTeams.add(team)
+        messagesByTeam[team.id] = mutableStateListOf()
+        database.saveTeam(team)
+        teams.add(0, team)
+    }
+
+    val messagesByTeam = mutableStateMapOf(
+        "default-bsit-second-1" to mutableStateListOf(
+            ChatMessage("m1", "default-bsit-second-1", "Prof. R. Santos", true, "Reminder: normalization seatwork is due Friday.", "9:02 AM", pinned = true),
+            ChatMessage("m2", "default-bsit-second-1", "Angela T.", false, "Is the seatwork individual or by group?", "9:05 AM"),
+            ChatMessage("m3", "default-bsit-second-1", "Prof. R. Santos", true, "Individual, please.", "9:06 AM"),
+        ),
+        "default-bsit-second-2" to mutableStateListOf(
+            ChatMessage("m4", "default-bsit-second-2", "Prof. L. Cruz", true, "Moved Thursday's session to the lab.", "8:00 AM"),
+        ),
+        "default-bsit-second-3" to mutableStateListOf(
+            ChatMessage("m5", "default-bsit-second-3", "Prof. M. Reyes", true, "Reflection paper guide is in the shared drive.", "Yesterday"),
+        ),
     )
 
-    val messagesByTeam: Map<String, androidx.compose.runtime.snapshots.SnapshotStateList<ChatMessage>> = mapOf(
-        "t1" to mutableStateListOf(
-            ChatMessage("m1", "t1", "Prof. R. Santos", true, "Reminder: normalization seatwork is due Friday.", "9:02 AM", pinned = true),
-            ChatMessage("m2", "t1", "Angela T.", false, "Is the seatwork individual or by group?", "9:05 AM"),
-            ChatMessage("m3", "t1", "Prof. R. Santos", true, "Individual, please.", "9:06 AM"),
-        ),
-        "t2" to mutableStateListOf(
-            ChatMessage("m4", "t2", "Prof. L. Cruz", true, "Moved Thursday's session to the lab.", "8:00 AM"),
-        ),
-        "t3" to mutableStateListOf(
-            ChatMessage("m5", "t3", "Prof. M. Reyes", true, "Reflection paper guide is in the shared drive.", "Yesterday"),
-        ),
-    )
+    init {
+        customTeams.addAll(database.loadTeams())
+        database.loadMessages().forEach { message ->
+            val messages = messagesByTeam.getOrPut(message.teamId) { mutableStateListOf() }
+            val existingIndex = messages.indexOfFirst { it.id == message.id }
+            if (existingIndex >= 0) messages[existingIndex] = message else messages.add(message)
+        }
+    }
 
     fun sendMessage(teamId: String, sender: String, isStaff: Boolean, body: String) {
         val list = messagesByTeam[teamId] ?: return
-        list.add(
-            ChatMessage(
-                id = "m${System.currentTimeMillis()}", teamId = teamId,
-                sender = sender, senderIsStaff = isStaff, body = body, time = "Just now",
-            ),
+        val message = ChatMessage(
+            id = "m${System.currentTimeMillis()}", teamId = teamId,
+            sender = sender, senderIsStaff = isStaff, body = body, time = "Just now",
         )
+        list.add(message)
+        database.saveMessage(message)
     }
 
     fun deleteMessage(teamId: String, messageId: String) {
         messagesByTeam[teamId]?.removeAll { it.id == messageId }
+        database.deleteMessage(messageId)
     }
 
     fun togglePin(teamId: String, messageId: String) {
         val list = messagesByTeam[teamId] ?: return
         val idx = list.indexOfFirst { it.id == messageId }
-        if (idx >= 0) list[idx] = list[idx].copy(pinned = !list[idx].pinned)
+        if (idx >= 0) {
+            list[idx] = list[idx].copy(pinned = !list[idx].pinned)
+            database.saveMessage(list[idx])
+        }
     }
 
     // ----- Academic Dashboard -----
@@ -218,12 +336,20 @@ class AppViewModel : ViewModel() {
         ),
     )
 
+    init {
+        database.loadRequests().forEach { request ->
+            val existingIndex = serviceRequests.indexOfFirst { it.trackingNumber == request.trackingNumber }
+            if (existingIndex >= 0) serviceRequests[existingIndex] = request else serviceRequests.add(0, request)
+        }
+    }
+
     fun submitServiceRequest(office: String, subject: String, details: String, requestedBy: String): String {
         val tracking = "REQ-${10022 + serviceRequests.size}"
-        serviceRequests.add(
-            0,
-            ServiceRequest(tracking, office, subject, details, requestedBy, RequestStatus.RECEIVED, "Just now"),
+        val request = ServiceRequest(
+            tracking, office, subject, details, requestedBy, RequestStatus.RECEIVED, "Just now",
         )
+        serviceRequests.add(0, request)
+        database.saveRequest(request)
         pushNotification(
             title = "Request $tracking received",
             body = "$office has received your request.",
@@ -236,6 +362,7 @@ class AppViewModel : ViewModel() {
         val idx = serviceRequests.indexOfFirst { it.trackingNumber == trackingNumber }
         if (idx < 0) return
         serviceRequests[idx] = serviceRequests[idx].copy(status = status)
+        database.saveRequest(serviceRequests[idx])
         pushNotification(
             title = "Update on $trackingNumber",
             body = status.label,
@@ -248,12 +375,29 @@ class AppViewModel : ViewModel() {
         AppNotification("n1", "Welcome to PCU-Connect", "Your digital ID is now active.", NotificationLevel.GENERAL, "Yesterday", read = true),
     )
 
+    init {
+        database.loadNotifications().forEach { notification ->
+            val existingIndex = notifications.indexOfFirst { it.id == notification.id }
+            if (existingIndex >= 0) notifications[existingIndex] = notification else notifications.add(0, notification)
+        }
+    }
+
     private fun pushNotification(title: String, body: String, level: NotificationLevel) {
-        notifications.add(0, AppNotification("n${notifications.size + 1}", title, body, level, "Just now"))
+        val notification = AppNotification("n${notifications.size + 1}", title, body, level, "Just now")
+        notifications.add(0, notification)
+        database.saveNotification(notification)
     }
 
     fun markNotificationRead(id: String) {
         val idx = notifications.indexOfFirst { it.id == id }
-        if (idx >= 0) notifications[idx] = notifications[idx].copy(read = true)
+        if (idx >= 0) {
+            notifications[idx] = notifications[idx].copy(read = true)
+            database.saveNotification(notifications[idx])
+        }
+    }
+
+    override fun onCleared() {
+        database.close()
+        super.onCleared()
     }
 }

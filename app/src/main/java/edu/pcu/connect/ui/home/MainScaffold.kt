@@ -22,6 +22,7 @@ import edu.pcu.connect.data.AppViewModel
 import edu.pcu.connect.model.canManageFeed
 import edu.pcu.connect.model.canModerateChats
 import edu.pcu.connect.model.canReviewRequests
+import edu.pcu.connect.model.isStaff
 import edu.pcu.connect.nav.Routes
 import edu.pcu.connect.nav.bottomDestinationsFor
 import edu.pcu.connect.ui.admin.AdminPortalScreen
@@ -91,6 +92,8 @@ fun MainScaffold(viewModel: AppViewModel, onSignOut: () -> Unit) {
             composable(Routes.TEAMS) {
                 TeamsListScreen(
                     viewModel = viewModel,
+                    user = user,
+                    canCreateTeams = user.role.isStaff(),
                     onOpenTeam = { teamId -> innerNav.navigate(Routes.teamChat(teamId)) },
                 )
             }

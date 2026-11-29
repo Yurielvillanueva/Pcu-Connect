@@ -19,8 +19,8 @@ fun RootNavHost(viewModel: AppViewModel) {
     NavHost(navController = navController, startDestination = Routes.SIGN_IN) {
         composable(Routes.SIGN_IN) {
             SignInScreen(
-                onSignIn = { email, password, role ->
-                    when (viewModel.signIn(email, password, role)) {
+                onSignIn = { email, password, role, program, yearLevel ->
+                    when (viewModel.signIn(email, password, role, program, yearLevel)) {
                         is SignInResult.Verified -> true
                         SignInResult.NoMatch -> false
                     }

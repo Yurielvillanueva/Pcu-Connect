@@ -39,18 +39,23 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import edu.pcu.connect.R
+import edu.pcu.connect.model.AcademicProgram
 import edu.pcu.connect.model.Role
+import edu.pcu.connect.model.StudentYearLevel
 
 @Composable
 fun SignInScreen(
-    onSignIn: (email: String, password: String, role: Role) -> Boolean,
+    onSignIn: (email: String, password: String, role: Role, program: AcademicProgram, yearLevel: StudentYearLevel) -> Boolean,
     onSignedIn: () -> Unit,
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var selectedRole by remember { mutableStateOf(Role.STUDENT) }
+    var selectedProgram by remember { mutableStateOf(AcademicProgram.BSIT) }
+    var selectedYearLevel by remember { mutableStateOf(StudentYearLevel.THIRD) }
     var error by remember { mutableStateOf<String?>(null) }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -108,7 +113,7 @@ fun SignInScreen(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        "This prototype simulates SSO. Use any @pcu.edu email and a 6+ character password.",
+                        "This prototype simulates SSO. Use any @pcu.edu.ph email and a 6+ character password.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
@@ -118,7 +123,7 @@ fun SignInScreen(
                         value = email,
                         onValueChange = { email = it; error = null },
                         label = { Text("University email") },
-                        placeholder = { Text("juan.delacruz@pcu.edu") },
+                        placeholder = { Text("juan.delacruz@pcu.edu.ph") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         modifier = Modifier.fillMaxWidth(),
@@ -140,16 +145,48 @@ fun SignInScreen(
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Role.entries.forEach { role ->
-                            FilterChip(
-                                selected = selectedRole == role,
-                                onClick = { selectedRole = role },
-                                label = { Text(role.label) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                ),
+                    RoleRow(
+                        roles = listOf(Role.STUDENT, Role.FACULTY),
+                        selectedRole = selectedRole,
+                        onRoleSelected = { selectedRole = it },
+                    )
+                    RoleRow(
+                        roles = listOf(Role.ADMIN, Role.MODERATOR),
+                        selectedRole = selectedRole,
+                        onRoleSelected = { selectedRole = it },
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+
+                    if (selectedRole == Role.STUDENT || selectedRole == Role.FACULTY) {
+                        Text(
+                            if (selectedRole == Role.FACULTY) "College / course" else "Program / course",
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+                        )
+                        AcademicProgram.entries.toList().chunked(2).forEachIndexed { index, programs ->
+                            ProgramRow(
+                                programs = programs,
+                                selectedProgram = selectedProgram,
+                                onProgramSelected = { selectedProgram = it },
+                                modifier = if (index == 0) Modifier else Modifier.padding(top = 8.dp),
+                            )
+                        }
+                        if (selectedRole == Role.STUDENT) {
+                            Text(
+                                "Year level",
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+                            )
+                            StudentYearRow(
+                                years = listOf(StudentYearLevel.FIRST, StudentYearLevel.SECOND),
+                                selectedYearLevel = selectedYearLevel,
+                                onYearSelected = { selectedYearLevel = it },
+                            )
+                            StudentYearRow(
+                                years = listOf(StudentYearLevel.THIRD, StudentYearLevel.FOURTH),
+                                selectedYearLevel = selectedYearLevel,
+                                onYearSelected = { selectedYearLevel = it },
+                                modifier = Modifier.padding(top = 8.dp),
                             )
                         }
                     }
@@ -172,9 +209,15 @@ fun SignInScreen(
 
                     Button(
                         onClick = {
-                            val ok = onSignIn(email, password, selectedRole)
+                            val ok = onSignIn(
+                                email,
+                                password,
+                                selectedRole,
+                                selectedProgram,
+                                selectedYearLevel,
+                            )
                             if (ok) onSignedIn() else error =
-                                "We couldn't verify that account. Use an @pcu.edu email and a 6+ character password."
+                                "We couldn't verify that account. Use an @pcu.edu.ph email and a 6+ character password."
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                         modifier = Modifier
@@ -192,6 +235,90 @@ fun SignInScreen(
                 color = Color.White.copy(alpha = 0.75f),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProgramRow(
+    programs: List<AcademicProgram>,
+    selectedProgram: AcademicProgram,
+    onProgramSelected: (AcademicProgram) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        programs.forEach { program ->
+            FilterChip(
+                selected = selectedProgram == program,
+                onClick = { onProgramSelected(program) },
+                label = { Text(program.label, maxLines = 1) },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RoleRow(
+    roles: List<Role>,
+    selectedRole: Role,
+    onRoleSelected: (Role) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        roles.forEach { role ->
+            FilterChip(
+                selected = selectedRole == role,
+                onClick = { onRoleSelected(role) },
+                label = {
+                    Text(
+                        role.label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StudentYearRow(
+    years: List<StudentYearLevel>,
+    selectedYearLevel: StudentYearLevel,
+    onYearSelected: (StudentYearLevel) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        years.forEach { yearLevel ->
+            FilterChip(
+                selected = selectedYearLevel == yearLevel,
+                onClick = { onYearSelected(yearLevel) },
+                label = { Text(yearLevel.label, maxLines = 1) },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+                modifier = Modifier.weight(1f),
             )
         }
     }
