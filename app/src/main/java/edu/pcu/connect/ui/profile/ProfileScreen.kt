@@ -65,6 +65,12 @@ fun ProfileScreen(user: User, onSignOut: () -> Unit) {
                     Text("Profile details", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
                     ProfileRow("Email", user.email)
                     ProfileRow("Program / Department", user.program)
+                    if (user.emergencyContactName.isNotBlank()) {
+                        ProfileRow("Emergency contact name", user.emergencyContactName)
+                    }
+                    if (user.emergencyContactPhone.isNotBlank()) {
+                        ProfileRow("Emergency contact number", user.emergencyContactPhone)
+                    }
                     ProfileRow("Role", user.role.label)
                     ProfileRow("Validity", user.validity)
                 }

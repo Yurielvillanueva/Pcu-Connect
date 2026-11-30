@@ -1,10 +1,13 @@
 package edu.pcu.connect.data
 
+import android.app.Application
+import android.database.sqlite.SQLiteException
+import android.util.Patterns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import edu.pcu.connect.model.AnnouncementCategory
 import edu.pcu.connect.model.AnnouncementComment
 import edu.pcu.connect.model.AnnouncementPoll
@@ -27,15 +30,18 @@ import edu.pcu.connect.ui.feed.incrementShare
 import edu.pcu.connect.ui.feed.sampleCampusFeedPosts
 import edu.pcu.connect.ui.feed.toggleLike
 import edu.pcu.connect.ui.feed.vote
-import kotlin.random.Random
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Result of a sign-in attempt, mirroring the brief's verification step. */
 sealed class SignInResult {
     data object NoMatch : SignInResult()
     data class Verified(val user: User) : SignInResult()
+    data class StorageError(val message: String) : SignInResult()
 }
 
-class AppViewModel : ViewModel() {
+class AppViewModel(application: Application) : AndroidViewModel(application) {
+    private val database = AppDatabase(application)
 
     // ----- Session -----
     var currentUser by mutableStateOf<User?>(null)
@@ -44,33 +50,51 @@ class AppViewModel : ViewModel() {
     var onboardingComplete by mutableStateOf(false)
         private set
 
-    fun signIn(email: String, password: String, chosenRole: Role): SignInResult {
-        val validDomain = email.trim().endsWith("@pcu.edu", ignoreCase = true)
-        val validPassword = password.length >= 6
-        if (!validDomain || !validPassword) return SignInResult.NoMatch
-
-        val handle = email.substringBefore("@").replace(".", " ").trim()
-        val displayName = if (handle.isNotBlank()) {
-            handle.split(" ").joinToString(" ") { part ->
-                part.replaceFirstChar { it.uppercaseChar() }
+    suspend fun signIn(email: String, password: String, chosenRole: Role): SignInResult {
+            val normalizedEmail = email.trim().lowercase()
+            val validEmail = Patterns.EMAIL_ADDRESS.matcher(normalizedEmail).matches() &&
+                normalizedEmail.substringAfterLast('@') == "pcu.edu"
+            if (!validEmail || password.length < 6) {
+                return SignInResult.NoMatch
             }
-        } else "PCU User"
 
-        val user = User(
-            fullName = displayName,
-            email = email.trim(),
-            universityNumber = "PCU-" + (100000 + Random.nextInt(899999)),
-            role = chosenRole,
-            program = if (chosenRole == Role.STUDENT) "BSIT - 3rd Year" else "Office of the Registrar",
-            yearOrPosition = chosenRole.label,
-            validity = "S.Y. 2026-2027",
-        )
-        currentUser = user
-        return SignInResult.Verified(user)
+            return try {
+                val account = withContext(Dispatchers.IO) {
+                    database.authenticateOrCreate(normalizedEmail, password, chosenRole)
+            }
+            if (account == null) {
+                SignInResult.NoMatch
+            } else {
+                currentUser = account.user
+                onboardingComplete = account.onboardingComplete
+                SignInResult.Verified(account.user)
+            }
+        } catch (error: SQLiteException) {
+            SignInResult.StorageError(error.localizedMessage ?: "The local database is unavailable.")
+        }
     }
 
-    fun completeOnboarding() {
+    suspend fun completeOnboarding(
+        program: String,
+        emergencyContactName: String,
+        emergencyContactPhone: String,
+    ): Boolean {
+        val user = currentUser ?: return false
+        val saved = try {
+            withContext(Dispatchers.IO) {
+                database.saveProfile(user.email, program, emergencyContactName, emergencyContactPhone)
+            }
+        } catch (_: SQLiteException) {
+            false
+        }
+        if (!saved) return false
+        currentUser = user.copy(
+            program = program,
+            emergencyContactName = emergencyContactName,
+            emergencyContactPhone = emergencyContactPhone,
+        )
         onboardingComplete = true
+        return true
     }
 
     fun signOut() {
@@ -80,9 +104,26 @@ class AppViewModel : ViewModel() {
 
     // ----- Campus Feed -----
     val feedPosts = mutableStateListOf<CampusFeedPost>()
+    val serviceRequests = mutableStateListOf<ServiceRequest>()
 
     init {
         feedPosts.addAll(sampleCampusFeedPosts())
+        val savedRequests = database.loadServiceRequests()
+        if (savedRequests.isEmpty()) {
+            val sampleRequest = ServiceRequest(
+                trackingNumber = "REQ-10021",
+                office = "Registrar",
+                subject = "Correction of records",
+                details = "My middle name is misspelled on my COR.",
+                requestedBy = "Student",
+                status = RequestStatus.UNDER_REVIEW,
+                submittedAt = "Sept 3",
+            )
+            database.saveServiceRequest(sampleRequest)
+            serviceRequests.add(sampleRequest)
+        } else {
+            serviceRequests.addAll(savedRequests)
+        }
     }
 
     fun onLikePost(postId: String) {
@@ -210,32 +251,32 @@ class AppViewModel : ViewModel() {
         ServiceOffice("finance", "Finance Office", "Billing, payment plans, receipts"),
     )
 
-    val serviceRequests = mutableStateListOf(
-        ServiceRequest(
-            trackingNumber = "REQ-10021", office = "Registrar", subject = "Correction of records",
-            details = "My middle name is misspelled on my COR.", requestedBy = "Student",
-            status = RequestStatus.UNDER_REVIEW, submittedAt = "Sept 3",
-        ),
-    )
-
     fun submitServiceRequest(office: String, subject: String, details: String, requestedBy: String): String {
-        val tracking = "REQ-${10022 + serviceRequests.size}"
-        serviceRequests.add(
-            0,
-            ServiceRequest(tracking, office, subject, details, requestedBy, RequestStatus.RECEIVED, "Just now"),
+        val request = ServiceRequest(
+            trackingNumber = "REQ-${System.currentTimeMillis()}",
+            office = office,
+            subject = subject,
+            details = details,
+            requestedBy = requestedBy,
+            status = RequestStatus.RECEIVED,
+            submittedAt = "Just now",
         )
+        database.saveServiceRequest(request)
+        serviceRequests.add(0, request)
         pushNotification(
-            title = "Request $tracking received",
+            title = "Request ${request.trackingNumber} received",
             body = "$office has received your request.",
             level = NotificationLevel.GENERAL,
         )
-        return tracking
+        return request.trackingNumber
     }
 
     fun updateRequestStatus(trackingNumber: String, status: RequestStatus) {
         val idx = serviceRequests.indexOfFirst { it.trackingNumber == trackingNumber }
         if (idx < 0) return
-        serviceRequests[idx] = serviceRequests[idx].copy(status = status)
+        val updatedRequest = serviceRequests[idx].copy(status = status)
+        database.updateServiceRequest(updatedRequest)
+        serviceRequests[idx] = updatedRequest
         pushNotification(
             title = "Update on $trackingNumber",
             body = status.label,
@@ -255,5 +296,10 @@ class AppViewModel : ViewModel() {
     fun markNotificationRead(id: String) {
         val idx = notifications.indexOfFirst { it.id == id }
         if (idx >= 0) notifications[idx] = notifications[idx].copy(read = true)
+    }
+
+    override fun onCleared() {
+        database.close()
+        super.onCleared()
     }
 }

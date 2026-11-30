@@ -25,6 +25,8 @@ data class User(
     val program: String,
     val yearOrPosition: String,
     val validity: String,
+    val emergencyContactName: String = "",
+    val emergencyContactPhone: String = "",
     val avatarInitial: String = fullName.firstOrNull()?.uppercaseChar()?.toString() ?: "P",
 )
 
