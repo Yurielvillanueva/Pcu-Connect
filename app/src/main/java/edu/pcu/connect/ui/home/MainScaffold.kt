@@ -19,10 +19,11 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.NavType
 import edu.pcu.connect.data.AppViewModel
+import edu.pcu.connect.theme.PcuBlueDark
+import edu.pcu.connect.theme.PcuWhite
 import edu.pcu.connect.model.canManageFeed
 import edu.pcu.connect.model.canModerateChats
 import edu.pcu.connect.model.canReviewRequests
-import edu.pcu.connect.model.isStaff
 import edu.pcu.connect.nav.Routes
 import edu.pcu.connect.nav.bottomDestinationsFor
 import edu.pcu.connect.ui.admin.AdminPortalScreen
@@ -46,7 +47,7 @@ fun MainScaffold(viewModel: AppViewModel, onSignOut: () -> Unit) {
 
     Scaffold(
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+            NavigationBar(containerColor = PcuBlueDark) {
                 bottomDestinationsFor(user.role).forEach { destination ->
                     val selected = currentRoute?.hierarchy?.any { it.route == destination.route } == true
                     NavigationBarItem(
@@ -62,7 +63,9 @@ fun MainScaffold(viewModel: AppViewModel, onSignOut: () -> Unit) {
                         label = { Text(destination.label) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = PcuWhite,
+                            unselectedIconColor = PcuWhite.copy(alpha = 0.85f),
+                            unselectedTextColor = PcuWhite.copy(alpha = 0.85f),
                             indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                         ),
                     )
@@ -92,8 +95,6 @@ fun MainScaffold(viewModel: AppViewModel, onSignOut: () -> Unit) {
             composable(Routes.TEAMS) {
                 TeamsListScreen(
                     viewModel = viewModel,
-                    user = user,
-                    canCreateTeams = user.role.isStaff(),
                     onOpenTeam = { teamId -> innerNav.navigate(Routes.teamChat(teamId)) },
                 )
             }

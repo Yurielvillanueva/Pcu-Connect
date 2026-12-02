@@ -6,7 +6,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.viewmodel.compose.viewModel
 import edu.pcu.connect.data.AppViewModel
-import edu.pcu.connect.data.AppViewModelFactory
 import edu.pcu.connect.nav.RootNavHost
 import edu.pcu.connect.theme.PCUConnectTheme
 
@@ -16,9 +15,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             PCUConnectTheme {
-                val appViewModel: AppViewModel = viewModel(
-                    factory = AppViewModelFactory(applicationContext),
-                )
+                val appViewModel: AppViewModel = viewModel()
                 RootNavHost(viewModel = appViewModel)
             }
         }

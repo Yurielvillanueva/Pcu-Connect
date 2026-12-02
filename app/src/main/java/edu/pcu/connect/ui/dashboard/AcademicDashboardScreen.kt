@@ -41,6 +41,11 @@ fun AcademicDashboardScreen(viewModel: AppViewModel) {
         ) {
             item {
                 Text("Today's classes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (viewModel.schedule.isEmpty()) "No demo classes for your program and year."
+                    else "Demo schedule · ${viewModel.currentUser?.program} · Year ${viewModel.currentUser?.academicYear}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
             items(viewModel.schedule) { item ->
                 Card(
@@ -77,6 +82,7 @@ fun AcademicDashboardScreen(viewModel: AppViewModel) {
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
+            if (viewModel.deadlines.isEmpty()) item { Text("No upcoming deadlines for these classes.") }
             items(viewModel.deadlines) { deadline ->
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Row(

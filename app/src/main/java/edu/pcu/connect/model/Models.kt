@@ -12,27 +12,11 @@ enum class Role(val label: String) {
     MODERATOR("Moderator"),
 }
 
-/** The student's year and default class section used when showing course teams. */
-enum class StudentYearLevel(val label: String, val teamSection: String) {
-    FIRST("1st Year", "1-A"),
-    SECOND("2nd Year", "2-A"),
-    THIRD("3rd Year", "3-A"),
-    FOURTH("4th Year", "4-A"),
-}
-
-/** Programs currently available in this prototype's course-team directory. */
-enum class AcademicProgram(val label: String, val subjectPrefix: String) {
-    BSIT("BSIT", "IT"),
-    BSMA("BSMA", "MA"),
-    BSA("BSA", "ACCT"),
-    BSBA("BSBA", "BA"),
-    BSED("BSED", "ED"),
-}
-
 fun Role.canManageFeed() = this == Role.ADMIN || this == Role.FACULTY
 fun Role.canModerateChats() = this == Role.ADMIN || this == Role.FACULTY || this == Role.MODERATOR
 fun Role.canReviewRequests() = this == Role.ADMIN || this == Role.MODERATOR
 fun Role.isStaff() = this != Role.STUDENT
+fun Role.hasAcademicSchedule() = this == Role.STUDENT || this == Role.FACULTY
 
 data class User(
     val fullName: String,
@@ -42,8 +26,9 @@ data class User(
     val program: String,
     val yearOrPosition: String,
     val validity: String,
-    val studentYearLevel: StudentYearLevel? = null,
-    val academicProgram: AcademicProgram? = null,
+    val emergencyContactName: String = "",
+    val emergencyContactPhone: String = "",
+    val academicYear: Int? = null,
     val avatarInitial: String = fullName.firstOrNull()?.uppercaseChar()?.toString() ?: "P",
 )
 
@@ -93,12 +78,17 @@ data class Announcement(
 
 data class CourseTeam(
     val id: String,
-    val code: String,        // e.g. "BSIT 2-A - IT 203"
+    val code: String,        // e.g. "BSIT 2A - IT 203"
     val title: String,       // e.g. "Database Systems"
     val instructor: String,
-    val academicProgram: AcademicProgram,
-    val yearLevel: StudentYearLevel,
     val unreadCount: Int = 0,
+)
+
+internal data class CreatedTeam(
+    val team: CourseTeam,
+    val program: String,
+    val year: Int,
+    val creatorNumber: String,
 )
 
 data class ChatMessage(

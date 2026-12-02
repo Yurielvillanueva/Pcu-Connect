@@ -22,6 +22,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import edu.pcu.connect.data.AppViewModel
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 fun CampusFeedScreen(
@@ -30,19 +32,45 @@ fun CampusFeedScreen(
     onCompose: () -> Unit,
     onOpenNotifications: () -> Unit
 ) {
-    CampusFeedScreen(
-        posts = viewModel.feedPosts,
-        onLike = viewModel::onLikePost,
-        onShare = viewModel::onSharePost,
-        onVote = viewModel::onVotePoll,
-        onAddComment = viewModel::onAddComment,
-        modifier = Modifier.fillMaxSize()
-    )
-    
-    // Note: The original MainScaffold.kt call also passed onCompose and onOpenNotifications, 
-    // but the CampusFeedScreen implementation from root doesn't have a TopAppBar or FAB.
-    // For now, I'll keep the signature expected by MainScaffold.kt but the UI might need 
-    // further adjustment if those actions were supposed to be on this screen.
+    val context = LocalContext.current
+    val posts = viewModel.feedPosts.toList()
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Campus Feed", Modifier.weight(1f), color = MaterialTheme.colorScheme.onPrimary)
+            if (canCompose) {
+                IconButton(onClick = onCompose) {
+                    Icon(Icons.Default.Add, "Create announcement", tint = MaterialTheme.colorScheme.onPrimary)
+                }
+            }
+            IconButton(onClick = onOpenNotifications) {
+                Icon(Icons.Default.Notifications, "Notifications", tint = MaterialTheme.colorScheme.onPrimary)
+            }
+        }
+        CampusFeedScreen(
+            posts = posts,
+            onLike = viewModel::onLikePost,
+            onShare = { postId ->
+                posts.firstOrNull { it.id == postId }?.let { post ->
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        val text = when (post) {
+                            is CampusFeedPost.Announcement -> listOf(post.title, post.body)
+                            is CampusFeedPost.Poll -> listOfNotNull(post.question, post.context)
+                        }
+                        putExtra(Intent.EXTRA_TEXT, text.joinToString("\n\n"))
+                    }
+                    context.startActivity(Intent.createChooser(send, null))
+                    viewModel.onSharePost(postId)
+                }
+            },
+            onVote = viewModel::onVotePoll,
+            onAddComment = viewModel::onAddComment,
+            modifier = Modifier.weight(1f),
+        )
+    }
 }
 
 @Composable
@@ -54,7 +82,7 @@ fun CampusFeedScreen(
     onAddComment: (postId: String, text: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val sorted = remember(posts) { posts.sortedByDescending { it.pinned } }
+    val sorted = posts.sortedByDescending { it.pinned }
     LazyColumn(
         modifier = modifier.fillMaxSize().background(Color(0xFFF3F4F8)),
         contentPadding = PaddingValues(12.dp),
@@ -137,7 +165,7 @@ private fun ReactionBar(
     primaryColor: Color
 ) {
     Column {
-        if (likeCount > 0 || commentCount > 0) {
+        if (likeCount > 0 || commentCount > 0 || shareCount > 0) {
             Row(
                 Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween

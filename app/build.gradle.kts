@@ -46,9 +46,6 @@ kotlin {
 }
 
 dependencies {
-    // Bundled SQLite implementation for persistent local app data.
-    implementation(files("libs/sqlite-android-3540100.aar"))
-
     implementation(platform("androidx.compose:compose-bom:2026.05.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")

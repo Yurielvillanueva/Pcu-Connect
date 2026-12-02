@@ -13,17 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -34,98 +27,119 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import edu.pcu.connect.data.AppViewModel
-import edu.pcu.connect.model.AcademicProgram
-import edu.pcu.connect.model.Role
-import edu.pcu.connect.model.StudentYearLevel
-import edu.pcu.connect.model.User
+import edu.pcu.connect.model.isStaff
+import edu.pcu.connect.ui.components.ProgramYearFields
+import kotlinx.coroutines.launch
 
 @Composable
-fun TeamsListScreen(
-    viewModel: AppViewModel,
-    user: User,
-    canCreateTeams: Boolean,
-    onOpenTeam: (String) -> Unit,
+private fun CreateTeamDialog(
+    initialProgram: String,
+    initialYear: Int?,
+    onDismiss: () -> Unit,
+    onCreate: suspend (title: String, program: String, year: Int) -> String?,
+    onCreated: (String) -> Unit,
 ) {
-    var showCreateTeam by remember { mutableStateOf(false) }
+    var title by rememberSaveable { mutableStateOf("") }
+    var program by rememberSaveable { mutableStateOf(initialProgram) }
+    var year by rememberSaveable { mutableStateOf(initialYear) }
+    var saving by androidx.compose.runtime.remember { mutableStateOf(false) }
+    var saveError by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = { Text("Create team chat") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Subject or team name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                ProgramYearFields(program, { program = it }, year, { year = it })
+                if (saveError) {
+                    Text("Could not save the team. Try again.", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !saving && title.isNotBlank() && program.isNotBlank() && year != null,
+                onClick = {
+                    val selectedYear = year ?: return@TextButton
+                    saving = true
+                    saveError = false
+                    scope.launch {
+                        val id = onCreate(title, program, selectedYear)
+                        saving = false
+                        if (id == null) saveError = true else onCreated(id)
+                    }
+                },
+            ) {
+                Text(if (saving) "Creating…" else "Create")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !saving) { Text("Cancel") }
+        },
+    )
+}
+
+@Composable
+fun TeamsListScreen(viewModel: AppViewModel, onOpenTeam: (String) -> Unit) {
+    val user = viewModel.currentUser ?: return
+    val canCreate = user.role.isStaff()
+    var showCreate by rememberSaveable { mutableStateOf(false) }
+
+    if (showCreate && canCreate) {
+        CreateTeamDialog(
+            initialProgram = user.program,
+            initialYear = user.academicYear,
+            onDismiss = { showCreate = false },
+            onCreate = viewModel::createTeam,
+            onCreated = { teamId ->
+                showCreate = false
+                onOpenTeam(teamId)
+            },
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("PCU Chat & Teams") },
+                actions = {
+                    if (canCreate) {
+                        TextButton(onClick = { showCreate = true }) {
+                            Text("New team", color = MaterialTheme.colorScheme.onPrimary)
+                        }
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     titleContentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
             )
         },
-        floatingActionButton = {
-            if (canCreateTeams) {
-                ExtendedFloatingActionButton(
-                    onClick = { showCreateTeam = true },
-                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text("Create team") },
-                )
-            }
-        },
     ) { padding ->
         LazyColumn(modifier = Modifier.padding(padding), contentPadding = PaddingValues(vertical = 8.dp)) {
-            item {
-                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    if (user.role == Role.STUDENT) {
-                        val program = user.academicProgram?.label ?: "your program"
-                        val year = user.studentYearLevel
-                        Text(
-                            "Showing $program ${year?.teamSection ?: ""} course teams",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            "${year?.label ?: ""} teams are filtered for your selected program.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else if (user.role == Role.FACULTY) {
-                        val program = user.academicProgram?.label ?: "your program"
-                        Text(
-                            "Showing $program course teams",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            "You can manage 1st- through 4th-year teams for your selected program.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        Text(
-                            "Staff team management",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            "Create a group for any program and year level.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (canCreateTeams) {
-                        Button(
-                            onClick = { showCreateTeam = true },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 12.dp),
-                        ) {
-                            Text("Create a new team group")
-                        }
-                    }
+            if (viewModel.teams.isEmpty()) {
+                item {
+                    Text("No demo teams for your program and year.", Modifier.padding(16.dp))
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
             }
             items(viewModel.teams, key = { it.id }) { team ->
                 val unread = team.unreadCount
@@ -137,7 +151,7 @@ fun TeamsListScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
@@ -145,7 +159,7 @@ fun TeamsListScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                team.yearLevel.teamSection,
+                                team.code.take(2),
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -174,117 +188,4 @@ fun TeamsListScreen(
             }
         }
     }
-
-    if (showCreateTeam) {
-        CreateTeamDialog(
-            defaultProgram = user.academicProgram ?: AcademicProgram.BSIT,
-            lockProgram = user.role == Role.FACULTY,
-            onDismiss = { showCreateTeam = false },
-            onCreate = { program, yearLevel, title ->
-                viewModel.createTeam(program, yearLevel, title)
-                showCreateTeam = false
-            },
-        )
-    }
-}
-
-@Composable
-private fun CreateTeamDialog(
-    defaultProgram: AcademicProgram,
-    lockProgram: Boolean,
-    onDismiss: () -> Unit,
-    onCreate: (AcademicProgram, StudentYearLevel, String) -> Unit,
-) {
-    var selectedProgram by remember(defaultProgram) { mutableStateOf(defaultProgram) }
-    var selectedYear by remember { mutableStateOf(StudentYearLevel.THIRD) }
-    var courseTitle by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Create course team") },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text("Program", style = MaterialTheme.typography.labelLarge)
-                if (lockProgram) {
-                    Text(
-                        selectedProgram.label,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                } else {
-                    AcademicProgram.entries.toList().chunked(2).forEach { programs ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            programs.forEach { program ->
-                                FilterChip(
-                                    selected = selectedProgram == program,
-                                    onClick = { selectedProgram = program },
-                                    label = { Text(program.label, maxLines = 1) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                    ),
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-                    }
-                }
-                Text(
-                    "Year level",
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(top = 16.dp),
-                )
-                StudentYearLevel.entries.toList().chunked(2).forEach { years ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        years.forEach { year ->
-                            FilterChip(
-                                selected = selectedYear == year,
-                                onClick = { selectedYear = year },
-                                label = { Text(year.label, maxLines = 1) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                ),
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = courseTitle,
-                    onValueChange = { courseTitle = it },
-                    label = { Text("Course title") },
-                    placeholder = { Text("e.g. Advanced Accounting") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 16.dp),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = courseTitle.isNotBlank(),
-                onClick = { onCreate(selectedProgram, selectedYear, courseTitle) },
-            ) {
-                Text("Create")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        },
-    )
 }

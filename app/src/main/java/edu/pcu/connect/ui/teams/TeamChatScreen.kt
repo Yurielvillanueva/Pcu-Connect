@@ -47,7 +47,7 @@ fun TeamChatScreen(
     onBack: () -> Unit,
 ) {
     val team = viewModel.teams.firstOrNull { it.id == teamId }
-    val messages = viewModel.messagesForTeam(teamId)
+    val messages = viewModel.messagesByTeam[teamId]
     var draft by remember { mutableStateOf("") }
 
     Scaffold(
@@ -79,7 +79,7 @@ fun TeamChatScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(messages, key = { it.id }) { message ->
+                items(messages.orEmpty(), key = { it.id }) { message ->
                     val isMe = message.sender == currentUserName
                     Row(
                         modifier = Modifier.fillMaxWidth(),

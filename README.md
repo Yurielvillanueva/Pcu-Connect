@@ -8,28 +8,23 @@ and PCU branding on top of the original student-only demo.
 ## Open and run
 
 1. Open this folder in the current stable version of Android Studio.
-2. Let Gradle Sync finish. The project targets AGP 8.13.2 / Kotlin 2.3.20,
-   matching your existing setup. If Android Studio prompts to create a
-   Gradle wrapper (no `gradlew` is included in this delivery), accept it -
-   or open with Android Studio's bundled Gradle.
+2. Let Gradle Sync finish. Use JDK 21 (Android Studio's bundled runtime is
+   recommended). The project does not pin a JDK path, so Gradle uses the
+   active `JAVA_HOME` or Android Studio's configured runtime.
 3. Select an Android 8.0+ (API 26+) emulator or device, then press **Run**.
-4. On the sign-in screen, enter any `@pcu.edu.ph` email and a password with at
-   least six characters - this still simulates SSO. **Use the role chips
-   under the password field to sign in as Student, Faculty, Admin, or
-   Moderator**. Student sign-ins also choose a program and year level; course
-   teams are then filtered to that program and section (for example, BSMA
-   `3-A` for a 3rd-year Management Accounting student).
+4. On the sign-in screen, enter an `@pcu.edu.ph` email and a password with at
+   least six characters. The first sign-in creates a local demo account;
+   subsequent sign-ins must use the same password. Choose a role to preview
+   Student, Faculty, Admin, or Moderator screens.
 
 ## What's in this build
 
-- **Role-based access.** Faculty/Admin/Moderator accounts get a fifth
+- **Role-based demo access.** Faculty/Admin/Moderator accounts get a fifth
   bottom-nav tab, **Admin Portal**, plus in-context controls elsewhere:
   a compose button on the Campus Feed, a request-review queue in the
   Student Services Hub, and pin/delete controls in PCU Chat & Teams.
-  Since this prototype simulates SSO instead of hitting a real
-  Registrar/HR system, the role is chosen at sign-in rather than looked
-  up - call this out if you present it, since a production build would
-  assign it automatically.
+  Roles are selected at sign-in for demo purposes rather than verified
+  against a Registrar/HR system.
 - **Branding.** The uploaded seal is used as the app icon, the sign-in
   mark, and on the Digital ID card. The campus photo (darkened for
   legibility) is the sign-in screen background.
@@ -40,16 +35,18 @@ and PCU branding on top of the original student-only demo.
   Dashboard, Student Services Hub (with request tracking numbers and
   status updates), E-Profile & Digital ID (with a real scannable QR
   code via ZXing), and a Notifications Center.
+- **Local SQLite database.** PCU demo accounts, salted password hashes,
+  profile/program details, and Student Services requests persist between
+  app launches. The onboarding program field includes a searchable catalog
+  of Philippine degree programs and also accepts a department/custom entry.
 
 ## Prototype boundaries
 
-Teams created by staff, chat messages, service requests, and notifications
-are stored locally in `pcu_connect.db` through the bundled
-`app/libs/sqlite-android-3540100.aar` dependency. The sample account,
-announcements, schedule, deadlines, and digital ID remain local demo data.
-
-A production deployment still needs a secured backend, institutional SSO,
-Registrar/HR integration, server-generated rotating QR tokens (this build's
-QR encodes a static string, not a rotating token), audit logging, encryption,
-real role-based authorization, and a campus-approved privacy/security review.
-The application does not claim to verify identity or grant physical access.
+Announcements, chats, schedules, feed interactions, and notifications are
+still local sample/demo data held in memory; they do not sync across devices.
+The SQLite database is private to this app installation and is not an
+institutional identity provider. A production deployment still needs a
+secured backend, PCU SSO, Registrar/HR integration, server-generated
+rotating QR tokens (this build's QR encodes a static string), audit logging,
+server-enforced authorization, and a campus-approved privacy/security review.
+The application does not verify identity or grant physical access.

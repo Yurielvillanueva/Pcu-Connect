@@ -5,7 +5,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import edu.pcu.connect.data.AppViewModel
-import edu.pcu.connect.data.SignInResult
 import edu.pcu.connect.ui.home.MainScaffold
 import edu.pcu.connect.ui.onboarding.OnboardingScreen
 import edu.pcu.connect.ui.signin.SignInScreen
@@ -19,14 +18,10 @@ fun RootNavHost(viewModel: AppViewModel) {
     NavHost(navController = navController, startDestination = Routes.SIGN_IN) {
         composable(Routes.SIGN_IN) {
             SignInScreen(
-                onSignIn = { email, password, role, program, yearLevel ->
-                    when (viewModel.signIn(email, password, role, program, yearLevel)) {
-                        is SignInResult.Verified -> true
-                        SignInResult.NoMatch -> false
-                    }
-                },
+                onSignIn = viewModel::signIn,
                 onSignedIn = {
-                    navController.navigate(Routes.ONBOARDING) {
+                    val destination = if (viewModel.onboardingComplete) MAIN else Routes.ONBOARDING
+                    navController.navigate(destination) {
                         popUpTo(Routes.SIGN_IN) { inclusive = true }
                     }
                 },
@@ -37,11 +32,19 @@ fun RootNavHost(viewModel: AppViewModel) {
             if (user != null) {
                 OnboardingScreen(
                     user = user,
-                    onComplete = {
-                        viewModel.completeOnboarding()
-                        navController.navigate(MAIN) {
-                            popUpTo(Routes.ONBOARDING) { inclusive = true }
+                    onComplete = { program, academicYear, emergencyContactName, emergencyContactPhone ->
+                        val saved = viewModel.completeOnboarding(
+                            program,
+                            academicYear,
+                            emergencyContactName,
+                            emergencyContactPhone,
+                        )
+                        if (saved) {
+                            navController.navigate(MAIN) {
+                                popUpTo(Routes.ONBOARDING) { inclusive = true }
+                            }
                         }
+                        saved
                     },
                 )
             }
